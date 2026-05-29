@@ -1,0 +1,15 @@
+# Custom BoT-SORT config optimized for UAV tracking with motion compensation
+tracker_type: botsort
+track_high_thresh: 0.35 # Optimized for tiny UAV targets (standard: 0.25)
+track_low_thresh: 0.1
+new_track_thresh: 0.35 # (standard: 0.25)
+track_buffer: 90 # Increased from 30 to keep tracks active during 3-second occlusions
+match_thresh: 0.8
+fuse_score: True # Fuse detection score with motion/IoU for matching
+
+# BoT-SORT specifics
+gmc_method: sparseOptFlow # Helps moving camera scenes via sparse optical flow (local)
+proximity_thresh: 0.5
+appearance_thresh: 0.8
+with_reid: False # Kept False to prevent remote ReID model download during live demo
+model: auto

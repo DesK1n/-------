@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UAV Perception Dashboard — Жива демонстрація трекінгу об'єктів</title>
+    <meta name="description" content="Сучасна інтерактивна панель керування для відстеження та детекції об'єктів на відео з БПЛА з використанням нейромережі YOLO26 та алгоритму ByteTrack.">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome для іконок -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js для динамічних графіків -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div id="app-container" class="dashboard-grid">
+        <!-- Блок заголовка сторінки -->
+        <header class="dashboard-header glass-panel">
+            <div class="header-logo">
+                <button id="sidebar-toggle" class="icon-btn" title="Сховати/Показати панель керування">
+                    <i class="fa-solid fa-bars"></i>
+                </button>
+                <i class="fa-solid fa-drone-front pulse-icon"></i>
+                <div class="title-group">
+                    <h1 id="main-heading">UAV PERCEPTION ENGINE</h1>
+                    <p class="subtitle">Система комп'ютерного зору для аеромоніторингу на базі YOLO26 & ByteTrack</p>
+                </div>
+            </div>
+            <div class="live-status-badge inactive" id="status-badge">
+                <span class="pulse-dot"></span>
+                <span id="status-text">OFFLINE</span>
+            </div>
+        </header>
+
+        <!-- Ліва панель: Контрольна панель керування -->
+        <aside class="control-panel glass-panel">
+            <h2><i class="fa-solid fa-sliders"></i> Параметри Системи</h2>
+            <hr class="panel-divider">
+
+            <form id="control-form" onsubmit="return false;">
+                <!-- Вибір відео -->
+                <div class="form-group">
+                    <label for="video-selector"><i class="fa-solid fa-film"></i> Вхідне відео</label>
+                    <select id="video-selector" class="custom-select">
+                        <option value="" disabled selected>Завантаження списку...</option>
+                    </select>
+                </div>
+
+                <!-- Вибір моделі нейромережі -->
+                <div class="form-group">
+                    <label for="model-selector"><i class="fa-solid fa-brain"></i> Нейромережа (YOLO)</label>
+                    <select id="model-selector" class="custom-select">
+                        <option value="" disabled selected>Завантаження моделей...</option>
+                    </select>
+                </div>
+
+                <!-- Вибір трекера -->
+                <div class="form-group">
+                    <label for="tracker-selector"><i class="fa-solid fa-route"></i> Алгоритм трекінгу</label>
+                    <select id="tracker-selector" class="custom-select">
+                        <option value="bytetrack.yaml">ByteTrack (Рекомендовано)</option>
+                        <option value="botsort.yaml">BoT-SORT</option>
+                        <option value="custom_bytetrack.yaml">ByteTrack (UAV Tuned)</option>
+                        <option value="custom_botsort.yaml">BoT-SORT (UAV Tuned)</option>
+                    </select>
+                </div>
+
+                <!-- Поріг впевненості детектора (Conf Threshold) -->
+                <div class="form-group">
+                    <div class="slider-labels">
+                        <label for="conf-slider"><i class="fa-solid fa-circle-check"></i> Поріг впевненості (Conf)</label>
+                        <span id="conf-val">0.25</span>
+                    </div>
+                    <input type="range" id="conf-slider" min="0.05" max="0.95" step="0.05" value="0.25" class="custom-slider">
+                </div>
+
+                <!-- Висота відеоплеєра -->
+                <div class="form-group">
+                    <div class="slider-labels">
+                        <label for="size-slider"><i class="fa-solid fa-up-right-and-down-left-from-center"></i> Висота плеєра</label>
+                        <span id="size-val">450px</span>
+                    </div>
+                    <input type="range" id="size-slider" min="300" max="800" step="50" value="450" class="custom-slider">
+                </div>
+
+                <!-- Кнопки запуску -->
+                <div class="action-buttons">
+                    <button id="start-btn" class="btn btn-primary"><i class="fa-solid fa-play"></i> Запустити</button>
+                    <button id="stop-btn" class="btn btn-danger" disabled><i class="fa-solid fa-square"></i> Зупинити</button>
+                </div>
+            </form>
+
+            <!-- Драг-енд-дроп завантаження нових відео -->
+            <div class="upload-zone" id="drop-zone">
+                <i class="fa-solid fa-cloud-arrow-up"></i>
+                <p>Перетягніть нове відео сюди або <span>виберіть файл</span></p>
+                <input type="file" id="file-input" accept="video/*" style="display: none;">
+                <div class="progress-bar" id="upload-progress-bar" style="display: none;">
+                    <div class="progress-fill" id="upload-progress-fill"></div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Головна секція: Відео-плеєр та аналітика -->
+        <main class="main-content">
+            <!-- Відео-канвас -->
+            <section class="video-container glass-panel">
+                <div class="panel-header">
+                    <h3><i class="fa-solid fa-video"></i> Живий Відеопотік Демонстрації</h3>
+                    <div class="fps-counter" id="fps-badge" style="display: none;">FPS: <span id="fps-val">--</span></div>
+                </div>
+                <div class="canvas-wrapper">
+                    <canvas id="video-canvas"></canvas>
+                    <div id="video-placeholder" class="placeholder-overlay">
+                        <i class="fa-solid fa-circle-play"></i>
+                        <p>Натисніть кнопку «Запустити» для початку стрімінгу</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Нижній блок аналітики -->
+            <section class="analytics-grid">
+                <!-- Картка 1: Активно в кадрі -->
+                <article class="stat-card glass-panel text-cyan">
+                    <div class="stat-icon"><i class="fa-solid fa-eye"></i></div>
+                    <div class="stat-data">
+                        <span class="stat-title">Активно в кадрі</span>
+                        <span class="stat-number" id="active-count">0</span>
+                    </div>
+                </article>
+
+                <!-- Картка 2: Загалом виявлено -->
+                <article class="stat-card glass-panel text-pink">
+                    <div class="stat-icon"><i class="fa-solid fa-hashtag"></i></div>
+                    <div class="stat-data">
+                        <span class="stat-title">Кумулятивно об'єктів</span>
+                        <span class="stat-number" id="cumulative-count">0</span>
+                    </div>
+                </article>
+
+
+                <!-- Графік аналітики -->
+                <article class="chart-panel glass-panel">
+                    <div class="chart-header">
+                        <h3><i class="fa-solid fa-chart-bar"></i> Розподіл об'єктів за класами</h3>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="class-chart"></canvas>
+                    </div>
+                </article>
+            </section>
+        </main>
+
+        <!-- Підвал сторінки -->
+        <footer class="dashboard-footer text-center">
+            <p>&copy; 2026 Проєкт з курсу «Розпізнавання образів» • Розробка у виділеній папці</p>
+        </footer>
+    </div>
+
+    <!-- Завантаження клієнтської логіки -->
+    <script src="/static/app.js"></script>
+</body>
+</html>
